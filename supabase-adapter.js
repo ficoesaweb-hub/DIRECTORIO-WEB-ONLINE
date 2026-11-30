@@ -65,12 +65,12 @@
     var unique = Array.from(new Set((ids || []).filter(Boolean))).filter(function (id) {
       return !privateUrls[id] || privateUrls[id].expires <= Date.now();
     });
-    if (!unique.length) return;
+    if (!unique.length) return false;
     // Serializar tambien llamadas solapadas de sincronizacion.
-    if (signingInProgress) {
+    while (signingInProgress) {
       await signingInProgress;
       unique = unique.filter(function (id) { return !privateUrls[id] || privateUrls[id].expires <= Date.now(); });
-      if (!unique.length) return;
+      if (!unique.length) return true;
     }
     signingInProgress = (async function () {
       // Autorizacion validada al entrar; Storage mantiene sus propias politicas RLS.
@@ -99,7 +99,7 @@
         keys.forEach(function (key) { if (privateUrls[key].expires <= Date.now()) delete privateUrls[key]; });
       }
     })();
-    try { await signingInProgress; }
+    try { await signingInProgress; return true; }
     finally { signingInProgress = null; }
   }
   function privateImage(id) {
@@ -133,7 +133,19 @@
       return {
         onSnapshot: function (success, failure) {
           var closed = false;
+          var loading = false, repeat = false;
           async function refresh() {
+            if (closed) return;
+            if (loading) { repeat = true; return; }
+            loading = true;
+            try {
+              do {
+                repeat = false;
+                await readCampaigns();
+              } while (repeat && !closed);
+            } finally { loading = false; }
+          }
+          async function readCampaigns() {
             try {
               await requireAllowed();
               var rows = assert(await client.from('campaigns').select('id,content').order('created_at', { ascending: false }));

@@ -1177,8 +1177,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible { box-shadow:0 0
       if (token!==snapshotToken || !isTourist()) return;
       CAMPAIGNS=rows;touristLoadError='';dbState='ready';onData();
       // Las imágenes se solicitan en segundo plano: nunca bloquean el directorio.
-      window.FICOESA_BACKEND.refreshImageUrls(ids).then(function(){
-        if(token===snapshotToken && isTourist() && dbState==='ready') onData();
+      window.FICOESA_BACKEND.refreshImageUrls(ids).then(function(changed){
+        if(changed && token===snapshotToken && isTourist() && dbState==='ready') onData();
       }).catch(function(err){console.warn('Imágenes opcionales no disponibles; la navegación permanece activa.',err);});
     } catch(err) {if(token!==snapshotToken) return;dbState='error';touristLoadError=errText(err);console.error('Error al cargar feed turístico; revisa SQL y permisos:',err);render();}
   }
@@ -1372,10 +1372,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible { box-shadow:0 0
     try {
       var counts = Object.create(null);
       if (ids.length) {
-        // Solo se transfieren IDs: no se descargan textos ni correos de comentarios.
-        var result = await window.FICOESA_BACKEND.client.from('campaign_comments').select('campaign_id').in('campaign_id',ids).limit(10000);
+        var result = await window.FICOESA_BACKEND.client.rpc('ficoesa_comment_counts_v1', {
+          requested_ids: ids.map(function(id){ return {campaign_id:id}; })
+        });
         if (result.error) throw result.error;
-        (result.data || []).forEach(function(r){ counts[r.campaign_id] = (counts[r.campaign_id] || 0) + 1; });
+        counts = result.data || counts;
       }
       if (token !== upcomingRequest) return;
       upcomingCounts = counts;
@@ -2568,8 +2569,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible { box-shadow:0 0
         // Primero los datos y la navegación, sin esperar a las portadas.
         if (collectionToken !== snapshotToken) return;
         CAMPAIGNS = campaigns; dbState = 'ready'; onData();
-        window.FICOESA_BACKEND.refreshImageUrls(imageIds).then(function(){
-          if(collectionToken===snapshotToken && dbState==='ready') onData();
+        window.FICOESA_BACKEND.refreshImageUrls(imageIds).then(function(changed){
+          if(changed && collectionToken===snapshotToken && dbState==='ready') onData();
         }).catch(function(imageError){console.warn('Storage no disponible; las campañas siguen accesibles sin miniaturas.',imageError);});
       } catch (e) { console.error(e); dbState = 'error'; render(); }
     }, function (e) { console.error(e); dbState = 'error'; render(); });

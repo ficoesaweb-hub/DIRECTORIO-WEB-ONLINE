@@ -26,21 +26,10 @@
       key = 'ficoesa-connect-seen-' + person.id;
       var seen = {};
       try { seen = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (_) {}
-      var res = await client.from('connect_rooms').select('id');
-      if (res.error) throw res.error;
-      var list = res.data || [];
-      if (!list.length) { update(0); return; }
-      var now = new Date().toISOString();
-      // Solo el ultimo mensaje DE OTRA PERSONA en cada sala autorizada.
-      var flags = await Promise.all(list.map(async function (room) {
-        var q = await client.from('connect_messages')
-          .select('created_at').eq('room_id', room.id).neq('user_id', person.id)
-          .gt('expires_at', now).order('created_at', { ascending: false }).limit(1);
-        if (q.error) throw q.error;
-        var last = q.data && q.data[0] && q.data[0].created_at;
-        return last && (!seen[room.id] || new Date(last) > new Date(seen[room.id])) ? 1 : 0;
-      }));
-      update(flags.reduce(function (a, b) { return a + b; }, 0));
+      const summary = await client.rpc('ficoesa_room_activity_v1', { others_only: true });
+      if (summary.error) throw summary.error;
+      const activity = Object.entries(summary.data || {});
+      update(activity.filter(([id, last]) => !seen[id] || new Date(last) > new Date(seen[id])).length);
     } catch (err) {
       // Sin sesion iniciada en Connect o error de red: nunca inventar avisos.
       update(0);
